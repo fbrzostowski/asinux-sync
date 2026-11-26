@@ -391,3 +391,42 @@ def test_an_established_device_does_not_upload_default_values_of_a_new_module(tm
     store_e["extra.a"] = "customised"
     assert e.sync_once() == "pushed"
     assert d.sync_once() == "pulled" and store_d["extra.a"] == "customised"
+
+
+class MissableModule(FakeModule):
+    """An item ('ext.a') only exists once 'installed'; applying it before
+    then does nothing, like the settings of a missing extension."""
+
+    def __init__(self, module_id, store):
+        super().__init__(module_id, store, item_ids=("a",))
+        self.installed = False
+
+    def capture_item(self, item_id, assets_dir):
+        return super().capture_item(item_id, assets_dir) if self.installed else None
+
+    def apply_item(self, item_id, data, assets_dir):
+        if self.installed:
+            super().apply_item(item_id, data, assets_dir)
+
+
+def test_an_item_that_appears_here_takes_the_cloud_value_instead_of_uploading_defaults(tmp_path):
+    cloud = tmp_path / "cloud"
+    a, store_a = make_device(tmp_path, "a", cloud, modules=("ext",))
+    store_a["ext.a"] = "customised"
+    a.sync_once()
+
+    store_b = {}
+    ext_b = MissableModule("ext", store_b)
+    b = SyncEngine(DirBackend(cloud), {"ext": ext_b}, tmp_path / "b")
+    assert b.sync_once() == "pulled"  # applied while missing: nothing happens
+    assert store_b == {}
+
+    ext_b.installed = True  # installed with its default settings
+    store_b["ext.a"] = "default"
+    assert b.sync_once() == "pulled"
+    assert store_b["ext.a"] == "customised"
+    assert cloud_profile(cloud)["modules"]["ext"]["items"]["a"] == {"value": "customised"}
+    assert b.sync_once() == "idle"
+
+    store_b["ext.a"] = "changed later"  # a real change afterwards is uploaded
+    assert b.sync_once() == "pushed"

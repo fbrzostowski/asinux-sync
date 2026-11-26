@@ -101,6 +101,8 @@ class SyncEngine:
           installation, whose values are installer defaults) or the item is
           still entirely at its defaults. Those are only remembered, so
           that what is changed later is uploaded.
+        - missing here at the last sync, present now (an extension was
+          just installed) and in the cloud -> apply it, like never synced
         - changed here (whatever the cloud did) -> upload it. A change made
           on this computer is never overwritten by the cloud's older value;
           if both sides changed the same item, this device wins, since
@@ -154,7 +156,13 @@ class SyncEngine:
                         else:
                             to_push[key] = local_items[key]
                 elif here is not None and here != seen["local"]:
-                    to_push[key] = local_items[key]
+                    if seen["local"] is None and cloud is not None:
+                        # It wasn't here at the last sync (e.g. its extension was
+                        # missing) and has just appeared with this computer's
+                        # defaults: the cloud wins, as for a never-synced item.
+                        to_apply[key] = cloud_items[key]
+                    else:
+                        to_push[key] = local_items[key]
                 elif cloud is not None and cloud != seen["cloud"]:
                     to_apply[key] = cloud_items[key]
 

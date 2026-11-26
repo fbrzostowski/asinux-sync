@@ -70,6 +70,14 @@ class WindowPrompter:
     def answered(self, cfg, engine, answer: dict) -> None:
         raise NotImplementedError
 
+    def waiting(self) -> bool:
+        """Is the window still open (and possibly installing things)?"""
+        return self.process is not None and self.process.poll() is None
+
+    def held_back(self) -> tuple[str, ...]:
+        """Modules/items not to sync while the window is open."""
+        return ()
+
     def check(self, cfg: config_module.Config, engine: SyncEngine, backend: RcloneBackend) -> None:
         self._collect(cfg, engine)
         if self.process is not None or self.clock() < self.not_before:
@@ -116,6 +124,11 @@ class ExtensionPrompter(WindowPrompter):
         names = missing_extensions.names_from_devices(registry_module.Registry(backend).list_devices())
         logger.info("asking about missing extensions: %s", ", ".join(missing))
         return {"extensions": [{"uuid": u, "name": names.get(u, u)} for u in missing]}
+
+    def held_back(self) -> tuple[str, ...]:
+        # While the window installs extensions, their fresh default settings
+        # would look like changes made here and be uploaded over the cloud's.
+        return ("extensions", "layout", "appearance.shell_theme") if self.waiting() else ()
 
     def answered(self, cfg, engine, answer: dict) -> None:
         cfg.declined_extensions = sorted({*cfg.declined_extensions, *answer.get("declined", [])})
@@ -182,7 +195,11 @@ def tick(cfg: config_module.Config) -> str:
         return "removed"
 
     engine = SyncEngine(backend, modules, config_module.STATE_DIR)
-    result = engine.sync_once(cfg.disabled_modules)
+    # Answers first: forget_items() after installing extensions must happen
+    # before this cycle compares anything, or their defaults get uploaded.
+    _prompter._collect(cfg, engine)
+    _shell_prompter._collect(cfg, engine)
+    result = engine.sync_once([*cfg.disabled_modules, *_prompter.held_back()])
     _prompter.check(cfg, engine, backend)
     _shell_prompter.check(cfg, engine, backend)
     try:

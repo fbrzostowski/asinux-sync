@@ -14,6 +14,7 @@ from . import gsettings_util
 
 SHELL = "org.gnome.shell"
 ENABLED_KEY = "enabled-extensions"
+DISABLED_KEY = "disabled-extensions"
 
 
 def _extension_dirs() -> list[Path]:
@@ -47,12 +48,19 @@ def extension_dir(uuid: str) -> Path | None:
 
 
 def is_enabled(uuid: str) -> bool:
-    return uuid in gsettings_util.get_strv(SHELL, ENABLED_KEY)
+    # GNOME Shell lets disabled-extensions win over enabled-extensions.
+    return (uuid in gsettings_util.get_strv(SHELL, ENABLED_KEY)
+            and uuid not in gsettings_util.get_strv(SHELL, DISABLED_KEY))
 
 
 def set_enabled(uuid: str, enabled: bool) -> None:
     current = gsettings_util.get_strv(SHELL, ENABLED_KEY)
-    if enabled and uuid not in current:
-        gsettings_util.set_strv(SHELL, ENABLED_KEY, current + [uuid])
-    elif not enabled and uuid in current:
+    if enabled:
+        if uuid not in current:
+            gsettings_util.set_strv(SHELL, ENABLED_KEY, current + [uuid])
+        # Otherwise an entry left in disabled-extensions keeps it off.
+        disabled = gsettings_util.get_strv(SHELL, DISABLED_KEY)
+        if uuid in disabled:
+            gsettings_util.set_strv(SHELL, DISABLED_KEY, [u for u in disabled if u != uuid])
+    elif uuid in current:
         gsettings_util.set_strv(SHELL, ENABLED_KEY, [u for u in current if u != uuid])

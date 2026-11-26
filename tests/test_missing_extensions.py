@@ -211,8 +211,9 @@ def test_after_installing_a_missing_extension_the_cloud_value_wins(tmp_path, mon
     assert cloud_profile["modules"]["extensions"]["items"]["x@y"] == {"enabled": True}
 
 
-def test_without_forgetting_the_new_extension_would_overwrite_the_cloud(tmp_path, monkeypatch):
-    """Why forget_items exists: otherwise 'installed but off' looks like a local change."""
+def test_a_newly_installed_extension_takes_the_cloud_state_even_without_forgetting(tmp_path, monkeypatch):
+    """An extension installed between cycles (before its prompt answer is
+    collected) must not upload 'installed but off' over the cloud's 'on'."""
     shell = gs_shell()
     cloud = tmp_path / "cloud"
     monkeypatch.setattr(shell_extensions, "installed", lambda: {"x@y": "X"})
@@ -224,4 +225,24 @@ def test_without_forgetting_the_new_extension_would_overwrite_the_cloud(tmp_path
     monkeypatch.setattr(shell_extensions, "installed", lambda: {})
     b.sync_once()
     monkeypatch.setattr(shell_extensions, "installed", lambda: {"x@y": "X"})
-    assert b.sync_once() == "pushed"  # B would upload "x@y is off" - the bug forget_items prevents
+    assert b.sync_once() == "pulled"
+    assert shell.get_strv("enabled-extensions") == ["x@y"]
+
+
+def test_extension_settings_are_held_back_while_the_window_is_open(monkeypatch):
+    h = Harness(monkeypatch)
+    assert h.prompter.held_back() == ()
+    h.check()  # window open: extensions may be installing right now
+    assert set(h.prompter.held_back()) == {"extensions", "layout", "appearance.shell_theme"}
+    h.answer(installed=["a@x"], declined=["c@x", "d@x"])
+    assert h.prompter.held_back() == ()
+
+
+def test_an_extension_left_in_disabled_extensions_counts_as_off_and_is_really_enabled():
+    shell = gs_shell()
+    shell.set_strv("enabled-extensions", ["x@y"])
+    shell.set_strv("disabled-extensions", ["x@y"])  # GNOME Shell keeps it off
+    assert not shell_extensions.is_enabled("x@y")
+    shell_extensions.set_enabled("x@y", True)
+    assert shell_extensions.is_enabled("x@y")
+    assert "x@y" not in shell.get_strv("disabled-extensions")
