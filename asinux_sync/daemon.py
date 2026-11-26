@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from . import config as config_module
-from . import device_requests, missing_extensions, shell_setup, theme_requests, wallpaper_requests
+from . import app_placeholders, device_requests, missing_extensions, shell_setup, theme_requests, wallpaper_requests
 from . import registry as registry_module
 from .cloud.rclone import RcloneBackend, RcloneError, is_installed
 from .engine import SyncEngine
@@ -179,6 +179,10 @@ _requests = device_requests.RequestBoard([theme_requests.ThemeHandler(), wallpap
 
 def tick(cfg: config_module.Config) -> str:
     """One heartbeat + sync cycle. Returns the result word for the status file."""
+    try:
+        app_placeholders.refresh(cfg.app_placeholders)
+    except Exception:  # never let the dock helpers stop syncing
+        logger.exception("updating placeholders for missing apps failed")
     if not cfg.device_id or not is_installed() or not RcloneBackend.is_configured(cfg.remote_name):
         return "not-configured"
 

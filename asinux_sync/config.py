@@ -37,6 +37,9 @@ class Config:
     # shell_setup.py), likewise never asked about again on this computer.
     declined_shell_setup: list[str] = field(default_factory=list)
     background_sync: bool = True
+    # Pinned dock apps missing here show up greyed out, click to install
+    # from Flathub (see app_placeholders.py). Local to this device.
+    app_placeholders: bool = True
     sync_interval_seconds: int = 60
 
 

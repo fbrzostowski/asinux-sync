@@ -160,6 +160,11 @@ def cmd_remove_device(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_install_app(args: argparse.Namespace) -> int:
+    from . import app_placeholders
+    return app_placeholders.install_app(args.app_id)
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     cfg = config_module.load()
     print(f"remote:    {cfg.remote_name}")
@@ -209,6 +214,11 @@ def main(argv: list[str] | None = None) -> int:
         "remove-device", help="remove a device from your account (it stops syncing; its settings stay)")
     remove_p.add_argument("device", help="device name or id (see `devices`)")
     remove_p.set_defaults(func=cmd_remove_device)
+
+    install_p = sub.add_parser(
+        "install-app", help="install a pinned app from Flathub (what its greyed-out dock icon runs)")
+    install_p.add_argument("app_id")
+    install_p.set_defaults(func=cmd_install_app)
 
     status_p = sub.add_parser("status", help="show current config")
     status_p.set_defaults(func=cmd_status)

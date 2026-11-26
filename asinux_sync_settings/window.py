@@ -382,8 +382,23 @@ class SyncWindow(Adw.ApplicationWindow):
             title="Sync interval", subtitle="Minutes between syncs", adjustment=adjustment)
         self.interval_row.connect("notify::value", self._on_interval_changed)
         group.add(self.interval_row)
+
+        placeholders_row = Adw.SwitchRow(
+            title="Show missing apps in the dock",
+            subtitle="Pinned apps that aren't installed here appear greyed out; "
+                     "click one to install it from Flathub")
+        placeholders_row.set_active(self.cfg.app_placeholders)
+        placeholders_row.connect("notify::active", self._on_placeholders_toggled)
+        group.add(placeholders_row)
         self._updating_service_ui = False
         return group
+
+    def _on_placeholders_toggled(self, row, _pspec):
+        if self._updating_service_ui:
+            return
+        # The service notices the config change and adds or removes them.
+        self.cfg.app_placeholders = row.get_active()
+        config_module.save(self.cfg)
 
     def _on_interval_changed(self, row, _pspec):
         if self._updating_service_ui:
